@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plant Identifier</title>
+<style>
+:root{--bg:#eef5ea;--card:#fff;--ink:#14281d;--leaf:#1f6b3a;--sun:#f2b705;--line:#c9dcc4}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c14;--card:#18291e;--ink:#e8f2e6;--leaf:#4fae72;--line:#2e4a37}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Noto Sans",sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{margin:8px 0 0;color:var(--leaf);line-height:1.3}
+select,button,.pick{font:inherit;width:100%;min-height:48px;border-radius:12px;border:2px solid var(--leaf);padding:8px 14px;margin:8px 0;text-align:center;cursor:pointer}
+select,.pick,#read{display:block;background:var(--card);color:var(--ink)}
+.pick{border-style:dashed}
+#go{display:block;background:var(--sun);border-color:var(--sun);color:#14281d;font-weight:700}
+button:disabled{opacity:.5}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#file:focus+.pick{outline:3px solid var(--sun)}
+img{width:100%;max-height:360px;object-fit:contain;border-radius:12px}
+.card{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--leaf);border-radius:10px;padding:10px 14px;margin:10px 0}
+.card h2{margin:0;font-size:.95rem;color:var(--leaf)}
+.card p{margin:4px 0 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title"></h1>
+<p id="sub"></p>
+<select id="lang" aria-label="Language"></select>
+<input type="file" id="file" accept="image/*">
+<label class="pick" for="file" id="choose"></label>
+<img id="preview" alt="" hidden>
+<button id="go" disabled></button>
+<p id="status" role="status"></p>
+<section id="results" hidden></section>
+<button id="read" hidden></button>
+<p><small id="warn"></small></p>
+</main>
+<script>
+// order: title|sub|choose|identify|loading|read|stop|common|scientific|soil|nutrients|season|watering|warning|not a plant|error
+const L={
+en:["English","en-IN","Plant Identifier|Take a clear photo of a leaf, flower or whole plant|Take or upload a photo|Identify plant|Identifying…|Read aloud|Stop|Common name|Scientific name|Best Indian soil type|Nutrients / fertilizer to add|Best growing season|Watering guide|AI results can be wrong. Never eat a plant or use it as medicine based on this.|No plant found. Try a clearer photo.|Something went wrong. Please try again."],
+ta:["தமிழ்","ta-IN","தாவர அடையாளம்|இலை, பூ அல்லது முழுச் செடியின் தெளிவான படம் எடுக்கவும்|படம் எடுக்கவும் / பதிவேற்றவும்|தாவரத்தை அடையாளம் காண்|கண்டறிகிறது…|சத்தமாக வாசி|நிறுத்து|பொதுப் பெயர்|அறிவியல் பெயர்|சிறந்த இந்திய மண் வகை|சேர்க்க வேண்டிய சத்து / உரம்|சிறந்த வளரும் பருவம்|நீர்ப்பாசன வழிகாட்டி|AI முடிவு தவறாக இருக்கலாம். இதை நம்பி எந்தச் செடியையும் உண்ணவோ மருந்தாகவோ பயன்படுத்தவோ வேண்டாம்.|தாவரம் காணப்படவில்லை. தெளிவான படத்தை முயற்சிக்கவும்.|பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்."],
+hi:["हिन्दी","hi-IN","पौधा पहचानें|पत्ती, फूल या पूरे पौधे की साफ़ फ़ोटो लें|फ़ोटो लें या अपलोड करें|पौधा पहचानें|पहचान हो रही है…|पढ़कर सुनाएँ|रोकें|सामान्य नाम|वैज्ञानिक नाम|सबसे अच्छी भारतीय मिट्टी|पोषक तत्व / खाद|उगाने का सही मौसम|सिंचाई गाइड|AI का परिणाम गलत हो सकता है। इसके आधार पर कोई पौधा न खाएँ, न दवा बनाएँ।|कोई पौधा नहीं मिला। साफ़ फ़ोटो लें।|कुछ गड़बड़ हुई। फिर कोशिश करें।"],
+te:["తెలుగు","te-IN","మొక్క గుర్తింపు|ఆకు, పువ్వు లేదా మొక్క స్పష్టమైన ఫోటో తీయండి|ఫోటో తీయండి / అప్‌లోడ్ చేయండి|మొక్కను గుర్తించు|గుర్తిస్తోంది…|చదివి వినిపించు|ఆపు|సాధారణ పేరు|శాస్త్రీయ నామం|ఉత్తమ భారతీయ నేల రకం|వేయాల్సిన పోషకాలు / ఎరువులు|ఉత్తమ సాగు కాలం|నీటి పారుదల సూచనలు|AI ఫలితం తప్పు కావచ్చు. దీని ఆధారంగా మొక్కను తినవద్దు, మందుగా వాడవద్దు.|మొక్క కనబడలేదు. స్పష్టమైన ఫోటో ప్రయత్నించండి.|లోపం జరిగింది. మళ్లీ ప్రయత్నించండి."],
+kn:["ಕನ್ನಡ","kn-IN","ಸಸ್ಯ ಗುರುತಿಸುವಿಕೆ|ಎಲೆ, ಹೂ ಅಥವಾ ಸಸ್ಯದ ಸ್ಪಷ್ಟ ಫೋಟೋ ತೆಗೆಯಿರಿ|ಫೋಟೋ ತೆಗೆಯಿರಿ / ಅಪ್‌ಲೋಡ್ ಮಾಡಿ|ಸಸ್ಯ ಗುರುತಿಸಿ|ಗುರುತಿಸಲಾಗುತ್ತಿದೆ…|ಓದಿ ಹೇಳಿ|ನಿಲ್ಲಿಸಿ|ಸಾಮಾನ್ಯ ಹೆಸರು|ವೈಜ್ಞಾನಿಕ ಹೆಸರು|ಉತ್ತಮ ಭಾರತೀಯ ಮಣ್ಣು|ಪೋಷಕಾಂಶ / ಗೊಬ್ಬರ|ಉತ್ತಮ ಬೆಳೆಯುವ ಕಾಲ|ನೀರುಣಿಸುವ ಮಾರ್ಗದರ್ಶಿ|AI ಫಲಿತಾಂಶ ತಪ್ಪಾಗಿರಬಹುದು. ಇದನ್ನು ನಂಬಿ ಸಸ್ಯವನ್ನು ತಿನ್ನಬೇಡಿ ಅಥವಾ ಔಷಧಿಯಾಗಿ ಬಳಸಬೇಡಿ.|ಸಸ್ಯ ಕಂಡುಬಂದಿಲ್ಲ. ಸ್ಪಷ್ಟ ಫೋಟೋ ಪ್ರಯತ್ನಿಸಿ.|ದೋಷವಾಗಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."],
+ml:["മലയാളം","ml-IN","സസ്യ തിരിച്ചറിയൽ|ഇലയുടെയോ പൂവിന്റെയോ ചെടിയുടെയോ വ്യക്തമായ ഫോട്ടോ എടുക്കുക|ഫോട്ടോ എടുക്കുക / അപ്‌ലോഡ് ചെയ്യുക|ചെടി തിരിച്ചറിയുക|തിരിച്ചറിയുന്നു…|വായിച്ചു കേൾക്കുക|നിർത്തുക|സാധാരണ പേര്|ശാസ്ത്രീയ നാമം|അനുയോജ്യമായ ഇന്ത്യൻ മണ്ണ്|ചേർക്കേണ്ട പോഷകങ്ങൾ / വളം|അനുയോജ്യമായ കൃഷിക്കാലം|നനയ്ക്കൽ രീതി|AI ഫലം തെറ്റാകാം. ഇത് വിശ്വസിച്ച് ചെടി കഴിക്കുകയോ മരുന്നാക്കുകയോ ചെയ്യരുത്.|ചെടി കണ്ടെത്തിയില്ല. വ്യക്തമായ ഫോട്ടോ ശ്രമിക്കുക.|പിശക് സംഭവിച്ചു. വീണ്ടും ശ്രമിക്കുക."],
+bn:["বাংলা","bn-IN","গাছ চিনুন|পাতা, ফুল বা পুরো গাছের স্পষ্ট ছবি তুলুন|ছবি তুলুন বা আপলোড করুন|গাছ শনাক্ত করুন|শনাক্ত করা হচ্ছে…|পড়ে শোনান|থামান|সাধারণ নাম|বৈজ্ঞানিক নাম|সেরা ভারতীয় মাটি|পুষ্টি / সার|চাষের সেরা মৌসুম|জল দেওয়ার নিয়ম|AI-এর ফল ভুল হতে পারে। এর ভিত্তিতে কোনো গাছ খাবেন না বা ওষুধ হিসেবে ব্যবহার করবেন না।|কোনো গাছ পাওয়া যায়নি। স্পষ্ট ছবি দিন।|সমস্যা হয়েছে। আবার চেষ্টা করুন।"],
+mr:["मराठी","mr-IN","वनस्पती ओळख|पान, फूल किंवा संपूर्ण रोपाचा स्पष्ट फोटो घ्या|फोटो घ्या किंवा अपलोड करा|वनस्पती ओळखा|ओळखत आहे…|वाचून दाखवा|थांबवा|सामान्य नाव|शास्त्रीय नाव|उत्तम भारतीय माती|पोषक घटक / खत|लागवडीचा उत्तम हंगाम|पाणी देण्याचे मार्गदर्शन|AI चा निकाल चुकू शकतो. यावर विसंबून वनस्पती खाऊ नका किंवा औषध म्हणून वापरू नका.|वनस्पती आढळली नाही. स्पष्ट फोटो घ्या.|काहीतरी चुकले. पुन्हा प्रयत्न करा."],
+gu:["ગુજરાતી","gu-IN","છોડની ઓળખ|પાન, ફૂલ કે આખા છોડનો સ્પષ્ટ ફોટો લો|ફોટો લો અથવા અપલોડ કરો|છોડ ઓળખો|ઓળખ થઈ રહી છે…|વાંચી સંભળાવો|રોકો|સામાન્ય નામ|વૈજ્ઞાનિક નામ|શ્રેષ્ઠ ભારતીય જમીન|પોષક તત્વો / ખાતર|વાવેતરની શ્રેષ્ઠ ઋતુ|પાણી આપવાની રીત|AI નું પરિણામ ખોટું હોઈ શકે. તેના આધારે છોડ ખાશો નહીં કે દવા તરીકે વાપરશો નહીં.|કોઈ છોડ મળ્યો નથી. સ્પષ્ટ ફોટો લો.|કંઈક ખોટું થયું. ફરી પ્રયાસ કરો."]
+};
+const KEYS=["commonName","scientificName","soilType","fertilizer","growingSeason","wateringGuide"];
+const $=id=>document.getElementById(id);
+let image=null,data=null,run=0;
+const t=()=>L[$("lang").value][2].split("|");
+
+for(const [k,v] of Object.entries(L)) $("lang").add(new Option(v[0],k));
+try{const s=localStorage.getItem("lang"); if(L[s]) $("lang").value=s}catch{}
+
+function labels(){
+  const s=t();
+  ["title","sub","choose","go"].forEach((id,i)=>$(id).textContent=s[i]);
+  $("read").textContent=s[5]; $("warn").textContent=s[13];
+  document.documentElement.lang=$("lang").value;
+}
+function reset(){run++; data=null; speechSynthesis?.cancel(); $("results").hidden=$("read").hidden=true; $("status").textContent=""; $("go").disabled=!image}
+
+$("lang").onchange=()=>{
+  const had=!!data||$("go").disabled&&!!image;
+  try{localStorage.setItem("lang",$("lang").value)}catch{}
+  labels(); reset(); if(had) identify();
+};
+
+$("file").onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  image=null; reset(); $("preview").hidden=true;
+  const mine=run;
+  try{
+    const img=new Image(); img.src=URL.createObjectURL(f); await img.decode();
+    if(mine!==run) return;
+    // shrink to stay under Vercel's request size limit
+    const k=Math.min(1,1280/Math.max(img.width,img.height));
+    const c=document.createElement("canvas"); c.width=img.width*k; c.height=img.height*k;
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    image=c.toDataURL("image/jpeg",.82);
+    URL.revokeObjectURL(img.src);
+    $("preview").src=image; $("preview").hidden=false; $("go").disabled=false;
+  }catch{$("status").textContent=t()[15]}
+};
+
+async function identify(){
+  reset(); const mine=run;
+  $("go").disabled=true; $("status").textContent=t()[4];
+  try{
+    const r=await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({image,language:$("lang").value})});
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.error);
+    if(mine!==run) return;
+    if(!j.isPlant){$("status").textContent=t()[14]; return}
+    data=j; $("results").replaceChildren();
+    KEYS.forEach((key,i)=>{
+      const d=document.createElement("div"); d.className="card";
+      const h=document.createElement("h2"), p=document.createElement("p");
+      h.textContent=t()[7+i]; p.textContent=j[key]; d.append(h,p); $("results").append(d);
+    });
+    $("results").hidden=false; $("read").hidden=!window.speechSynthesis; $("read").textContent=t()[5]; $("status").textContent="";
+  }catch(err){
+    console.error(err); if(mine===run) $("status").textContent=t()[15];
+  }finally{if(mine===run) $("go").disabled=false}
+}
+$("go").onclick=identify;
+
+$("read").onclick=()=>{
+  if(speechSynthesis.speaking){speechSynthesis.cancel(); $("read").textContent=t()[5]; return}
+  const code=L[$("lang").value][1];
+  const voice=speechSynthesis.getVoices().find(v=>v.lang.replace("_","-")===code);
+  const parts=KEYS.map((k,i)=>t()[7+i]+". "+data[k]);
+  parts.forEach((text,i)=>{
+    const u=new SpeechSynthesisUtterance(text); u.lang=code; if(voice) u.voice=voice;
+    if(i===parts.length-1) u.onend=()=>$("read").textContent=t()[5];
+    speechSynthesis.speak(u);
+  });
+  $("read").textContent=t()[6];
+};
+window.speechSynthesis?.getVoices();
+labels();
+</script>
+</body>
+</html>
